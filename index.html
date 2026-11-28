@@ -189,6 +189,7 @@
     thead { display: table-header-group; }
   }
 
+  .nota-chica { font-size: 11px; color: var(--tenue); }
   /* ---------- informe del mes: visor a pantalla completa ---------- */
   .visor-informe { position: fixed; inset: 0; z-index: 60; background: #F4F5F4; display: none; flex-direction: column; }
   .visor-informe.abierto { display: flex; }
@@ -612,7 +613,7 @@
     <div id="gasLecturas"></div>
     <div id="elegirPasadas" class="gas-detalle solo-pantalla" hidden></div>
 
-    <p class="pie">Los costos se muestran en dólares: cada factura se pasa a US$ con el tipo de cambio que cargues en ella, y en pesos para controlar contra las facturas. El costo del gas consumido se calcula con el precio promedio del gas que hay en los tubos: cada carga se mezcla con lo que había, a su precio de factura (importe neto ÷ kg facturados). El gas que ya estaba antes de la primera carga registrada se valoriza al precio de esa primera factura. Un costo marcado con * es provisorio: hay una carga sin factura y se usó el último precio conocido. Los kg salen de: puntos de % × litros del tubo × densidad del propano. El reloj tiene un error de 1 o 2 puntos, así que conviene mirar el mes y no una lectura suelta. "Balance con remitos" es lo que había en los tubos al empezar, más los kg de los remitos, menos lo que quedó al final: si se aleja mucho de "Relojes", hay un reloj mal leído o una carga sin anotar. Las toneladas listas son las de las pasadas con humedad de salida dentro de la tolerancia.</p>
+    <p class="pie">Los costos se muestran en dólares: cada factura se pasa a US$ con el tipo de cambio que cargues en ella, y en pesos para controlar contra las facturas. El costo del gas consumido se calcula con el precio promedio del gas que hay en los tubos: cada carga se mezcla con lo que había, a su precio de factura (importe neto ÷ kg facturados). El gas que ya estaba antes de la primera carga registrada se valoriza al precio de esa primera factura. Un costo marcado con * es provisorio: hay una carga sin factura y se usó el último precio conocido. Los kg salen de: puntos de % × litros del tubo × densidad del propano. El reloj tiene un error de 1 o 2 puntos, así que conviene mirar el mes y no una lectura suelta. En las cargas manda el remito: después de cargar, en los tubos hay lo que había antes más los kg del remito, y la diferencia con lo que subieron los relojes se suma o se resta al consumo del tramo siguiente (recién cargados, los tubos quedan desparejos y el reloj no es confiable hasta que se emparejan). "Balance con remitos" es lo que había al empezar, más los remitos, menos lo que quedó al final: si se aleja de "Consumo", falta una lectura de "antes de la carga" o hay una carga sin anotar. Las toneladas listas son las de las pasadas con humedad de salida dentro de la tolerancia.</p>
 
     <details class="gas-detalle">
       <summary>Tubos y densidad</summary>
@@ -814,12 +815,16 @@
 <div class="grafico" id="gActividad"></div>
 
 <h2>Control del gas con los remitos de YPF</h2>
-<p class="bajada">Lo que había en los tubos, más lo que entró por remito, menos lo que marcan los relojes, tiene que dar lo que quedó al cierre del mes.</p>
+<p class="bajada">En cada carga manda el remito: después de cargar, en los tubos hay lo que había antes más los kg del remito. Así, lo que había al empezar, más los remitos, menos el consumo, da lo que quedó al cierre.</p>
 <div class="dos">
   <div class="ancho"><table id="tGasCtl" class="gasctl"></table></div>
   <p class="notas" id="nGasCtl" style="margin:0"></p>
 </div>
-<div class="ancho" id="bCtlMeses" style="margin-top:14px"><table id="tCtlMeses"></table></div>
+<div id="bCtlMeses" style="margin-top:14px">
+<p class="bajada" style="margin-bottom:6px"><b style="color:var(--ink)">Cada carga: remito contra relojes.</b> Cuánto subieron los relojes al cargar, comparado con los kg del remito. La diferencia se suma o se resta al consumo del tramo siguiente.</p>
+<div class="ancho"><table id="tCtlMeses"></table></div>
+<p class="notas" id="nCargas" style="margin-top:8px"></p>
+</div>
 
 <h2 id="hTubos">Gas en los tubos durante el mes</h2>
 <p class="bajada">Propano en los tres tubos según cada lectura de los relojes. Los saltos para arriba son las cargas de YPF.</p>
@@ -895,7 +900,7 @@ $('titulo').textContent = `Informe de secado — ${nombrePeriodo}`;
 $('meta').innerHTML = (D.enCurso ? `Período: ${fmt(ini)} al ${D.emitido} (${unMes ? 'mes' : 'último mes'} en curso)` : `Período: ${fmt(ini)} al ${fmt(ultimoDia)}`) + `<br>Emitido: ${D.emitido}`;
 if (!unMes) {
   $('hTubos').textContent = 'Gas en los tubos durante el período';
-  document.querySelector('#nGasCtl').closest('.dos').previousElementSibling.textContent = 'Lo que había en los tubos al empezar, más lo que entró por remito, menos lo que marcan los relojes, tiene que dar lo que quedó al final del período.';
+  document.querySelector('#nGasCtl').closest('.dos').previousElementSibling.textContent = 'En cada carga manda el remito: después de cargar, en los tubos hay lo que había antes más los kg del remito. Así, lo que había al empezar, más los remitos, menos el consumo, da lo que quedó al final del período.';
 }
 
 /* ===== cálculos ===== */
@@ -1169,21 +1174,29 @@ const G = D.gas, C = control(G, T.kg);
     $('tGasCtl').innerHTML = `<tbody>` +
       `<tr><td>En los tubos al empezar (${G.inicio.f})</td><td>${num(G.inicio.kg)} kg</td></tr>` +
       (G.remitos.length > 4 ? `<tr><td>+ ${G.remitos.length} remitos</td><td>${num(C.entro)} kg</td></tr>` : G.remitos.map(r => `<tr><td>+ Remito del ${r.f}</td><td>${num(r.kg)} kg</td></tr>`).join('')) +
-      `<tr><td>− Consumo según los relojes</td><td>${num(T.kg)} kg</td></tr>` +
+      `<tr><td>− Consumo (relojes ajustados al remito)</td><td>${num(T.kg)} kg</td></tr>` +
       (G.remitos.length ? `<tr style="font-weight:650"><td>= Tendría que quedar</td><td>${num(C.queda)} kg</td></tr>` : '') +
       (G.final ? `<tr><td>Última lectura ${unMes ? 'del mes' : 'del período'} (${G.final.f})</td><td>${num(G.final.kg)} kg</td></tr>` : '') +
-      `</tbody>` + (C.dif !== null && G.remitos.length ? `<tfoot><tr><td>Diferencia</td><td>${num(C.dif)} kg</td></tr></tfoot>` : '');
+      `</tbody>` + (C.dif !== null && G.remitos.length ? `<tfoot><tr><td>Diferencia</td><td>${num(Math.abs(C.dif) < 0.5 ? 0 : C.dif)} kg</td></tr></tfoot>` : '');
     $('nGasCtl').innerHTML = C.dif === null ? `Falta la lectura de fin de ${unMes ? 'mes' : 'período'} para cerrar el control.`
       : !G.remitos.length ? `En ${elPeriodo} no hubo cargas de YPF: el consumo sale solo de las lecturas de los relojes y no hay remito contra el cual controlarlo.`
-      : C.coincide ? `<b>Coincide.</b> La diferencia de ${num(Math.abs(C.dif))} kg es el ${num(Math.abs(C.dif) / (T.kg || 1) * 100, 1)} % del consumo, dentro del error de lectura de los relojes (1 punto de reloj = ${num(D.kgPorPunto, 1)} kg). Los ${num(T.kg)} kg de gas ${unMes ? 'del mes' : 'del período'} quedan confirmados por los remitos de YPF.`
+      : C.coincide ? `<b>Coincide.</b> Los ${num(T.kg)} kg de gas ${unMes ? 'del mes' : 'del período'} cierran con los remitos de YPF${Math.abs(C.dif) >= 1 ? ` (diferencia de ${num(Math.abs(C.dif))} kg)` : ''}.`
       : `<b>No coincide.</b> Hay ${num(Math.abs(C.dif))} kg de diferencia (${num(Math.abs(C.dif) / (T.kg || 1) * 100, 1)} % del consumo). Puede haber una lectura mal tomada, una carga sin anotar o un remito con otros kg: conviene revisar las lecturas antes de usar este costo.`;
   }
-  /* control de cada mes, en un período de varios meses */
-  if (unMes) { $('bCtlMeses').remove(); return; }
-  $('tCtlMeses').innerHTML = `<thead><tr><th>Mes</th><th>Al empezar (kg)</th><th>Remitos (kg)</th><th>Consumo relojes (kg)</th><th>Tendría que quedar (kg)</th><th>Última lectura (kg)</th><th>Diferencia (kg)</th><th class="izq">Control</th></tr></thead><tbody>` +
-    PM.map(r => { const g = r.ctl, c = control(g, r.kg);
-      const estado = !g.inicio || c.dif === null ? 'Faltan lecturas' : !g.remitos.length ? 'Sin cargas' : c.coincide ? 'Coincide' : '<b style="color:#A8642B">No coincide</b>';
-      return `<tr><td>${mesLargo(r.mes)}</td><td>${g.inicio ? num(g.inicio.kg) : '—'}</td><td>${g.remitos.length ? num(c.entro) : '—'}</td><td>${num(r.kg)}</td><td>${c.queda !== null ? num(c.queda) : '—'}</td><td>${g.final ? num(g.final.kg) : '—'}</td><td>${c.dif !== null ? num(c.dif) : '—'}</td><td class="izq">${estado}</td></tr>`; }).join('') + '</tbody>';
+  /* cada carga: remito contra lo que subieron los relojes */
+  const CG = D.cargas || [];
+  if (!CG.length) { $('bCtlMeses').remove(); return; }
+  const pct = c => c.remito ? (c.reloj - c.remito) / c.remito * 100 : 0;
+  const tol = Math.max(2 * (D.kgPorPunto || 32.8), 0);   /* más de 2 puntos de reloj o más del 3 % */
+  const esMala = c => Math.abs(c.reloj - c.remito) > tol && Math.abs(pct(c)) > 3 || Math.abs(c.reloj - c.remito) > 3 * tol;
+  $('tCtlMeses').innerHTML = `<thead><tr><th>Carga</th><th>Remito (kg)</th><th>Subieron los relojes (kg)</th><th>Diferencia (kg)</th><th>Diferencia (%)</th><th class="izq">Se usó</th></tr></thead><tbody>` +
+    CG.map(c => { const d = c.reloj - c.remito, mal = esMala(c) || (Math.abs(pct(c)) > 2.5 && Math.abs(d) > tol);
+      return `<tr><td>${c.f}${unMes ? '' : '/' + c.mes.slice(2, 4)}</td><td>${num(c.remito)}</td><td>${num(c.reloj)}</td><td${mal ? ' class="neg"' : ''}>${d >= 0 ? '+' : '−'}${num(Math.abs(d))}</td><td${mal ? ' class="neg"' : ''}>${pct(c) >= 0 ? '+' : '−'}${num(Math.abs(pct(c)), 1)} %</td><td class="izq">${c.relojes ? 'Relojes' : 'Remito'}</td></tr>`; }).join('') +
+    `</tbody><tfoot><tr><td>Total</td><td>${num(sum(CG, 'remito'))}</td><td>${num(sum(CG, 'reloj'))}</td><td>${num(sum(CG, 'reloj') - sum(CG, 'remito'))}</td><td></td><td></td></tr></tfoot>`;
+  const malas = CG.filter(c => Math.abs(pct(c)) > 2.5 && Math.abs(c.reloj - c.remito) > tol);
+  $('nCargas').innerHTML = malas.length
+    ? `En ${malas.length === 1 ? 'una carga' : malas.length + ' cargas'} los relojes marcaron distinto del remito por más de 2 puntos de reloj. Recién cargados, los tubos quedan desparejos y se van emparejando entre sí: conviene leer los relojes de "después de la carga" unas horas después, cuando se emparejaron. El consumo y el costo se calculan con los kg del remito${CG.some(c => c.relojes) ? ', salvo en las cargas marcadas "Relojes"' : ''}.`
+    : `Todas las cargas coinciden con el remito dentro del error normal de lectura de los relojes.`;
 })();
 
 /* ===== gráfico: gas en los tubos ===== */
@@ -1247,9 +1260,9 @@ const G = D.gas, C = control(G, T.kg);
       (porDia ? `Con la secadora gastando unos ${num(Math.round(porDia / 50) * 50)} kg por día de secado, conviene pedir la carga cuando el total baje de unos 3.000 kg (cerca del 30 % promedio), para no arriesgar parar la secadora.` : ''));
   }
   /* control de gas */
-  if (C.dif !== null && G.remitos.length && !C.coincide) items.push(`<b>El gas no cierra con los remitos</b> por ${num(Math.abs(C.dif))} kg. Revisar las lecturas y los remitos.`);
-  if (!unMes) { const malos = PM.filter(r => { const c = control(r.ctl, r.kg); return r.ctl.remitos.length && c.dif !== null && !c.coincide; });
-    if (malos.length) items.push(`<b>No cierra el control de gas en ${listaY(malos.map(r => nomMes(r.mes)))}.</b> Mirá la tabla de control por mes.`); }
+  if (C.dif !== null && G.remitos.length && !C.coincide) items.push(`<b>El gas no cierra con los remitos</b> por ${num(Math.abs(C.dif))} kg. Puede faltar una lectura de "antes de la carga" o una carga sin anotar.`);
+  { const tolK = 2 * (D.kgPorPunto || 32.8), malas = (D.cargas || []).filter(c => c.remito && Math.abs((c.reloj - c.remito) / c.remito) > 0.025 && Math.abs(c.reloj - c.remito) > tolK);
+    if (malas.length) items.push(`<b>${malas.length === 1 ? 'En una carga' : 'En ' + malas.length + ' cargas'} los relojes no coincidieron con el remito</b> (${listaY(malas.map(c => `${c.reloj - c.remito >= 0 ? '+' : '−'}${num(Math.abs(c.reloj - c.remito))} kg el ${c.f}`))}). Se tomó el remito${malas.some(c => c.relojes) ? ' (salvo en las marcadas para usar los relojes)' : ''}. Para que el control sirva, leer los relojes de "después de la carga" cuando los tubos se emparejaron, unas horas después.`); }
   if (C.dif === null && G.inicio) items.push(`<b>Falta la lectura de fin de ${unMes ? 'mes' : 'período'}</b> para cerrar el control con los remitos de YPF.`);
   if (D.provisorio) items.push(`<b>Costo provisorio:</b> hay una carga sin factura o sin tipo de cambio; se usó el último precio conocido.`);
   /* cereal más caro */
@@ -1288,7 +1301,7 @@ $('tPasadas').innerHTML = `<thead><tr><th>Fecha</th><th class="izq">Cereal</th><
 $('notas').innerHTML =
   `<p><b>Toneladas.</b> Salen del cubicaje de cada pasada: chapas del silo de origen y forma del grano al empezar y al terminar (copete, enrasado o embudo), con densidad ${D.densidades}. Si un grano pasa dos veces, cuenta las dos.</p>` +
   `<p><b>Puntos.</b> La humedad no se mide en cada pasada: se toma que cada pasada saca 2,5 puntos.</p>` +
-  `<p><b>Gas.</b> Lecturas de los relojes de los 3 tubos de ${num(D.litrosTubo)} L (1 punto de reloj = ${num(D.kgPorPunto, 1)} kg de propano). El reloj tiene un error de 1 a 2 puntos, por eso conviene mirar el mes completo y no una lectura suelta.</p>` +
+  `<p><b>Gas.</b> Lecturas de los relojes de los 3 tubos de ${num(D.litrosTubo)} L (1 punto de reloj = ${num(D.kgPorPunto, 1)} kg de propano). El reloj tiene un error de 1 a 2 puntos, por eso conviene mirar el mes completo y no una lectura suelta. En las cargas manda el remito: la diferencia entre el remito y lo que subieron los relojes se suma o se resta al consumo del tramo siguiente.</p>` +
   `<p><b>Precio.</b> Precio de factura de YPF Gas pasado a dólares con el tipo de cambio de cada factura, promediado con el gas que ya había en los tubos${hayCosto && T.kg ? ` (${unMes ? 'en ' + nomMes(m0) : 'en el período'}, ${us(T.costo / T.kg, 3)} por kg en promedio)` : ''}.</p>` +
   (D.tarifa ? `<p><b>Cobro al productor.</b> Puntos de humedad sobre la tolerancia, con las condiciones cargadas en la app al emitir el informe: ${num(D.tarifa.libres, D.tarifa.libres % 1 ? 1 : 0)} ${D.tarifa.libres === 1 ? 'punto libre' : 'puntos libres'}, ${us(D.tarifa.primero)} el primer punto cobrado y ${us(D.tarifa.excedente)} cada punto siguiente, por tonelada. Se cobra por punto entero: cualquier fracción cuenta como punto completo.</p>` : '') +
   `<p><b>Qué no incluye.</b> Solo el gas. No incluye electricidad, mano de obra, mantenimiento de la secadora ni la merma de peso del grano.</p>`;
@@ -3456,16 +3469,47 @@ const kgDe = (id, pct) => litrosDe(id, pct) * DENSIDAD_GAS;
 const stockKg = l => IDS_TUBO.reduce((a, id) => a + kgDe(id, l.pct[id]), 0);
 const stockLitros = l => IDS_TUBO.reduce((a, id) => a + litrosDe(id, l.pct[id]), 0);
 
+/* En las cargas manda el remito: después de cargar, en los tubos hay lo que había antes + los kg del remito.
+   La lectura de "después de la carga" queda solo como control, porque recién cargados los tubos quedan
+   desparejos y el reloj no es confiable hasta que se emparejan. La diferencia entre remito y reloj se suma
+   (o se resta) al consumo del tramo siguiente, que es donde aparecería al volver a leer. */
+/* en una carga puntual se puede elegir usar los relojes (por ejemplo, si la lectura de "antes" estaba mal):
+   queda marcado en las notas de la lectura de "después de la carga" */
+const MARCA_RELOJES = '[usar relojes]';
+const usaRelojes = l => String(l.notas || '').toLowerCase().includes(MARCA_RELOJES);
+function ajusteDeCarga(a, b) {
+  return b.tipo === 'despues' && a && a.tipo === 'antes' && b.remito > 0 && !usaRelojes(b) ? stockKg(a) + b.remito - stockKg(b) : 0;
+}
+async function alternarRelojes(id) {
+  const l = lecturasGas.find(x => x.ID === id);
+  if (!l) return;
+  const nuevo = { ...l, notas: usaRelojes(l) ? l.notas.replace(/\s*\[usar relojes\]/i, '').trim() : ((l.notas ? l.notas + ' ' : '') + MARCA_RELOJES) };
+  const res = await postSheet('LecturasGas', 'upsert', filaDeLectura(nuevo), 'ID');
+  if (!subidaOk(res)) { estadoGas('No pude escribir en la pestaña LecturasGas de la Sheet. No se cambió nada.', true); return; }
+  lecturasGas = ordenarLecturas([...lecturasGas.filter(x => x.ID !== id), nuevo]);
+  estadoGas(usaRelojes(nuevo) ? `En la carga del ${fechaLegible(l.fh)} se usan los relojes.` : `En la carga del ${fechaLegible(l.fh)} se usa el remito.`);
+  refrescarGas();
+}
+/* propano en los tubos tomando el remito en las cargas: ID de lectura → kg */
+function stockAjustado(lects) {
+  const m = new Map();
+  lects.forEach((l, i) => m.set(l.ID, stockKg(l) + ajusteDeCarga(lects[i - 1], l)));
+  return m;
+}
+
 /* un tramo por cada par de lecturas consecutivas */
 function intervalosGas(lects) {
   const out = [];
+  let pendiente = 0, cargaPrevia = null;   /* ajuste al remito de la carga anterior, para el tramo que sigue */
   for (let i = 1; i < lects.length; i++) {
     const a = lects[i - 1], b = lects[i];
-    const it = { desde: a, hasta: b, kg: 0, porTubo: { T1: 0, T2: 0, T3: 0 }, avisos: [], carga: b.tipo === 'despues', cargaRelojKg: 0, cargaRemitoKg: 0 };
+    const it = { desde: a, hasta: b, kg: 0, porTubo: { T1: 0, T2: 0, T3: 0 }, avisos: [], notas: [], carga: b.tipo === 'despues', cargaRelojKg: 0, cargaRemitoKg: 0, ajusteRemito: 0 };
     if (b.tipo === 'despues') {
       /* el nivel sube porque cargó el camión: eso no es consumo */
       it.cargaRelojKg = IDS_TUBO.reduce((s, id) => s + Math.max(0, kgDe(id, b.pct[id] - a.pct[id])), 0);
       it.cargaRemitoKg = b.remito;
+      it.ajusteRemito = ajusteDeCarga(a, b);
+      pendiente = it.ajusteRemito; cargaPrevia = b;
       if (a.tipo !== 'antes') {
         if (b.remito > 0) {
           it.kg = Math.max(0, stockKg(a) + b.remito - stockKg(b));
@@ -3478,13 +3522,20 @@ function intervalosGas(lects) {
       /* consumo neto: se suman las bajas y se restan las subidas. Si un reloj "sube" un punto sin carga
          es error de lectura, y descartarlo inflaría el consumo. */
       let neto = 0;
+      const trasCarga = a.tipo === 'despues' && cargaPrevia === a && pendiente !== 0;
       IDS_TUBO.forEach(id => {
         const dif = a.pct[id] - b.pct[id];
         neto += kgDe(id, dif);
         if (dif > 0) it.porTubo[id] = kgDe(id, dif);
-        else if (dif < -1.5) it.avisos.push(`El tubo ${id.slice(1)} subió ${num(-dif, 1)} puntos sin una carga anotada.`);
+        /* recién cargados, los tubos se emparejan entre sí: que uno suba no es error */
+        else if (dif < -1.5 && !trasCarga) it.avisos.push(`El tubo ${id.slice(1)} subió ${num(-dif, 1)} puntos sin una carga anotada.`);
       });
-      it.kg = Math.max(0, neto);
+      if (trasCarga) {
+        it.ajusteRemito = pendiente;
+        it.notas.push(`Incluye ${pendiente >= 0 ? '+' : '−'}${num(Math.abs(pendiente))} kg de ajuste al remito de la carga del ${fechaLegible(a.fh).slice(0, 5)}.`);
+      }
+      it.kg = Math.max(0, neto + (trasCarga ? pendiente : 0));
+      pendiente = 0; cargaPrevia = null;
     }
     out.push(it);
   }
@@ -3508,7 +3559,8 @@ function resumenPorMes(lects) {
     if (fin <= ini) return;
     let remitos = 0;
     for (let i = ini + 1; i <= fin; i++) if (lects[i].tipo === 'despues') remitos += lects[i].remito;
-    meses[mes].balanceKg = stockKg(lects[ini]) + remitos - stockKg(lects[fin]);
+    const st = stockAjustado(lects);
+    meses[mes].balanceKg = st.get(lects[ini].ID) + remitos - st.get(lects[fin].ID);
   });
   return meses;
 }
@@ -3587,6 +3639,7 @@ function pintarLecturas() {
     return;
   }
   const porHasta = new Map(intervalosGas(lecturasGas).map(it => [it.hasta.ID, it]));
+  const stAj = stockAjustado(lecturasGas);
   const asig = gasPorPasada(pasadasCache, lecturasGas, facturasGas);
   const tramosSinPasada = new Set(asig.sinPasada.map(x => x.hastaID));
   const txtPasada = p => `${p.Cereal || ''} ${p.Chapas || ''} ch. (${String(p.Fecha || '').slice(8, 10)}/${String(p.Fecha || '').slice(5, 7)})`;
@@ -3599,10 +3652,13 @@ function pintarLecturas() {
         if (it.carga) {
           if (it.desde.tipo === 'antes') {
             const dif = it.cargaRelojKg - it.cargaRemitoKg;
-            ctrl = `Remito ${num(it.cargaRemitoKg)} kg · reloj ${num(it.cargaRelojKg)} kg (${dif >= 0 ? '+' : '−'}${num(Math.abs(dif))})`;
+            ctrl = `Remito ${num(it.cargaRemitoKg)} kg · reloj ${num(it.cargaRelojKg)} kg (${dif >= 0 ? '+' : '−'}${num(Math.abs(dif))})` +
+              (usaRelojes(l) ? ': <b>se usan los relojes</b>' : Math.abs(it.ajusteRemito) >= 1 ? ': se toma el remito' : '') +
+              (Math.abs(dif) >= 1 ? ` <button class="mini solo-pantalla" data-relojes="${l.ID}">${usaRelojes(l) ? 'Usar el remito' : 'Usar los relojes'}</button>` : '');
           } else if (it.kg) cons = num(it.kg);
         } else cons = num(it.kg);
         if (it.avisos.length) ctrl += (ctrl ? '<br>' : '') + `<span class="alerta">${it.avisos.join(' ')}</span>`;
+        if (it.notas && it.notas.length) ctrl += (ctrl ? '<br>' : '') + it.notas.join(' ');
         if (!it.carga && it.kg > 0) {
           const ps = asig.tramoDePasada[l.ID] || [];
           const quien = tramosSinPasada.has(l.ID) ? '<span class="alerta">Sin pasada registrada en este tramo</span>'
@@ -3614,7 +3670,7 @@ function pintarLecturas() {
         <td>${fechaLegible(l.fh)}${l.local ? '<br><span class="alerta">solo en este equipo</span>' : ''}</td>
         <td>${TIPOS_LECTURA[l.tipo]}</td>
         <td>${pctTxt(l.pct.T1)}%</td><td>${pctTxt(l.pct.T2)}%</td><td>${pctTxt(l.pct.T3)}%</td>
-        <td>${num(stockKg(l))}</td>
+        <td>${num(stAj.get(l.ID))}${Math.abs(stAj.get(l.ID) - stockKg(l)) >= 1 ? `<br><span class="nota-chica">reloj ${num(stockKg(l))}</span>` : ''}</td>
         <td>${cons}</td>
         <td class="izq">${ctrl}</td>
         <td class="izq">${l.notas.replace(/</g, '&lt;')}</td>
@@ -3626,6 +3682,9 @@ function pintarLecturas() {
   });
   $('gasLecturas').querySelectorAll('[data-editar-lect]').forEach(btn => {
     btn.onclick = () => editarLectura(btn.dataset.editarLect);
+  });
+  $('gasLecturas').querySelectorAll('[data-relojes]').forEach(btn => {
+    btn.onclick = () => alternarRelojes(btn.dataset.relojes);
   });
   $('gasLecturas').querySelectorAll('[data-elegir-pas]').forEach(btn => {
     btn.onclick = () => abrirElegirPasadas(btn.dataset.elegirPas);
@@ -4115,7 +4174,7 @@ function pintarGasTabla(pasadas) {
   const faltaTC = facturasGas.some(f => !(f.tc > 0));
   const hayProvisorio = enDolares && Object.values(enDolares.meses).some(m => m.provisorio);
   $('gasTabla').innerHTML = `<div class="tabla-scroll"><table>
-    <thead><tr><th>Mes</th><th>Consumo relojes (kg)</th><th>Balance con remitos (kg)</th><th>Costo del gas (US$)</th><th>Costo del gas ($)</th><th>Tn pasadas por secadora</th><th>Kg gas / tn·punto</th><th>Costo / tn·punto (US$)</th><th>Tn despachadas (balanza)</th></tr></thead>
+    <thead><tr><th>Mes</th><th>Consumo (kg)</th><th>Balance con remitos (kg)</th><th>Costo del gas (US$)</th><th>Costo del gas ($)</th><th>Tn pasadas por secadora</th><th>Kg gas / tn·punto</th><th>Costo / tn·punto (US$)</th><th>Tn despachadas (balanza)</th></tr></thead>
     <tbody>${meses.map(mes => {
       const r = relojes[mes];
       const kg = r && r.intervalos ? r.relojKg : null;
@@ -4178,11 +4237,12 @@ function controlGasRango(desde, hasta) {
   const idx = lecturasGas.map((l, i) => { const m = l.fh.slice(0, 7); return m >= desde && m <= hasta ? i : -1; }).filter(i => i >= 0);
   /* si no hay lecturas anteriores (la primera que se cargó), se arranca desde la primera del rango */
   const iIni = idx.length ? (idx[0] > 0 ? idx[0] - 1 : idx[0]) : -1;
+  const stAj = stockAjustado(lecturasGas);
   const ini = iIni >= 0 ? lecturasGas[iIni] : null;
   const fin = idx.length ? lecturasGas[idx[idx.length - 1]] : null;
   return {
-    idx, inicio: ini ? { f: fechaInf(ini.fh), kg: stockKg(ini) } : null,
-    final: fin && ini && fin !== ini ? { f: fechaInf(fin.fh), kg: stockKg(fin) } : null,
+    idx, inicio: ini ? { f: fechaInf(ini.fh), kg: stAj.get(ini.ID) } : null,
+    final: fin && ini && fin !== ini ? { f: fechaInf(fin.fh), kg: stAj.get(fin.ID) } : null,
     remitos: idx.filter(i => i > iIni).map(i => lecturasGas[i]).filter(l => l.tipo === 'despues' && l.remito > 0).map(l => ({ f: fechaInf(l.fh), kg: l.remito }))
   };
 }
@@ -4207,6 +4267,7 @@ function datosInforme(desde, hasta) {
     us: cu && cu.meses[m] ? cu.meses[m].costo : 0, provisorio: !!(cu && cu.meses[m] && cu.meses[m].provisorio), ctl: controlGasRango(m, m) }));
   const sp = g.sinPasada.filter(x => x.mes >= desde && x.mes <= hasta);
   const ctl = controlGasRango(desde, hasta);
+  const stAjI = stockAjustado(lecturasGas);
   const lects = ctl.idx.length ? lecturasGas.slice(Math.max(ctl.idx[0] - 1, 0), ctl.idx[ctl.idx.length - 1] + 1) : [];
   const ordenC = Object.keys(NOMBRES), cerealesP = [...new Set(pasadasP.map(p => cerealDeReporte(p.Cereal)))].sort((a, b) => ((ordenC.indexOf(a) + 1) || 99) - ((ordenC.indexOf(b) + 1) || 99));
   const hoy = new Date();
@@ -4218,7 +4279,9 @@ function datosInforme(desde, hasta) {
     totalKg: porMes.reduce((a, r) => a + r.kg, 0), totalUs: porMes.reduce((a, r) => a + r.us, 0), provisorio: porMes.some(r => r.provisorio),
     sinPasada: { kg: sp.reduce((a, x) => a + x.kg, 0), us: sp.reduce((a, x) => a + (x.costo || 0), 0) },
     gas: { inicio: ctl.inicio, final: ctl.final, remitos: ctl.remitos, tubosKg: IDS_TUBO.reduce((a, id) => a + kgDe(id, 100), 0) },
-    lecturas: lects.map(l => ({ t: l.fh, kg: stockKg(l), pct: IDS_TUBO.map(id => l.pct[id]), m: l.tipo, remito: l.remito })),
+    lecturas: lects.map(l => ({ t: l.fh, kg: stAjI.get(l.ID), pct: IDS_TUBO.map(id => l.pct[id]), m: l.tipo, remito: l.remito })),
+    cargas: intervalosGas(lecturasGas).filter(it => it.carga && it.cargaRemitoKg > 0 && it.desde.tipo === 'antes' && enRango(it.hasta.fh))
+      .map(it => ({ f: fechaInf(it.hasta.fh), mes: it.hasta.fh.slice(0, 7), remito: it.cargaRemitoKg, reloj: stockKg(it.hasta) - stockKg(it.desde), relojes: usaRelojes(it.hasta) })),
     kgPorPunto: kgDe('T1', 1), litrosTubo: TUBOS_GAS.T1.litros,
     densidades: (cerealesP.length ? cerealesP : ['maiz', 'soja'])
       .map(c => `${num(DENSIDAD[c] || 0.7, 2)} t/m³ para ${nombreCereal(c).toLowerCase()}`)
