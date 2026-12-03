@@ -934,7 +934,7 @@ if (!P.length && !(T.kg > 0)) {
 /* ===== resumen e indicadores ===== */
 $('resumen').innerHTML =
   `${enPeriodo} la secadora hizo <b>${T.n} ${T.n === 1 ? 'pasada' : 'pasadas'}</b> por <b>${num(T.tn)} toneladas</b> y consumió <b>${num(T.kg)} kg de gas</b>` +
-  (hayCosto ? ` (${us(T.costo, 0)}). ` : '. ') +
+  (hayCosto ? ` (${us(T.costo, 0)}, a un promedio de ${us(T.costo / T.kg, 3)} por kg). ` : '. ') +
   (hayCosto && tnPts ? `Tomando 2,5 puntos por pasada, el gas costó <b>${us(T.usTp)} por tonelada y punto</b>` +
     (cereales.length > 1 ? `: ${listaY(cereales.map(c => `${us(M[c].usTp)} en ${c.toLowerCase()}`))}.` : '.') : '') +
   (!unMes && hayCosto && PM.filter(r => r.usTp > 0).length > 1 ? ' ' + (() => {
@@ -945,7 +945,7 @@ const kpi = (rot, cifra, unidad, nota, cls = '') => `<div class="kpi ${cls}"><di
 $('kpis').innerHTML =
   kpi('Pasadas por la secadora', num(T.tn), 'tn', `${T.n} ${T.n === 1 ? 'pasada' : 'pasadas'}${unMes ? '' : ' en ' + MS.length + ' meses'}`) +
   kpi('Gas consumido', num(T.kg), 'kg', tnPts ? `${num(T.kgTp, 2)} kg por tn·punto` : '') +
-  kpi('Costo del gas', hayCosto ? num(T.costo) : '—', hayCosto ? 'US$' : '', hayCosto ? 'a precio de factura' : 'falta factura') +
+  kpi('Costo del gas', hayCosto ? num(T.costo) : '—', hayCosto ? 'US$' : '', hayCosto && T.kg ? `promedio ${us(T.costo / T.kg, 3)} por kg` : 'falta factura') +
   kpi('Costo por tn·punto', hayCosto && tnPts ? num(T.usTp, 2) : '—', hayCosto && tnPts ? 'US$' : '', cereales.length > 1 && hayCosto ? cereales.map(c => `${c.toLowerCase()} ${num(M[c].usTp, 2)}`).join(' · ') : '', 'destacado');
 
 /* ===== gráfico: costo por tn·punto ===== */
@@ -1096,9 +1096,9 @@ function quiebre(costoTp) {
     hit.addEventListener('mousemove', ev => tip.show(`<b>${mesLargo(r.mes)}</b><br>` + series.map(s => `${esc(s.et)}: ${s.v(r) > 0 ? us(s.v(r)) : '—'}`).join('<br>') + `<br>${num(r.tn)} tn · ${num(r.kg)} kg de gas`, ev));
     hit.addEventListener('mouseleave', () => tip.hide());
   });
-  $('tMeses').innerHTML = `<thead><tr><th>Mes</th><th>Pasadas</th><th>Tn pasadas</th><th>Gas (kg)</th><th>Costo gas (US$)</th>${cereales.map(c => `<th>US$ / tn·pto ${esc(c.toLowerCase())}</th>`).join('')}<th>US$ / tn·pto total</th></tr></thead><tbody>` +
-    PM.map(r => `<tr><td>${mesLargo(r.mes)}${r.enCurso ? ' <span class="tag">en curso</span>' : ''}</td><td>${r.n}</td><td>${num(r.tn)}</td><td>${num(r.kg)}</td><td>${hayCosto ? num(r.us) : '—'}</td>${cereales.map(c => `<td>${r.cer[c].usTp > 0 ? num(r.cer[c].usTp, 2) : '—'}</td>`).join('')}<td>${r.usTp > 0 ? num(r.usTp, 2) : '—'}</td></tr>`).join('') +
-    `</tbody><tfoot><tr><td>Período</td><td>${T.n}</td><td>${num(T.tn)}</td><td>${num(T.kg)}</td><td>${hayCosto ? num(T.costo) : '—'}</td>${cereales.map(c => `<td>${M[c].usTp > 0 ? num(M[c].usTp, 2) : '—'}</td>`).join('')}<td>${T.usTp > 0 ? num(T.usTp, 2) : '—'}</td></tr></tfoot>`;
+  $('tMeses').innerHTML = `<thead><tr><th>Mes</th><th>Pasadas</th><th>Tn pasadas</th><th>Gas (kg)</th><th>Costo gas (US$)</th><th>US$ por kg de gas</th>${cereales.map(c => `<th>US$ / tn·pto ${esc(c.toLowerCase())}</th>`).join('')}<th>US$ / tn·pto total</th></tr></thead><tbody>` +
+    PM.map(r => `<tr><td>${mesLargo(r.mes)}${r.enCurso ? ' <span class="tag">en curso</span>' : ''}</td><td>${r.n}</td><td>${num(r.tn)}</td><td>${num(r.kg)}</td><td>${hayCosto ? num(r.us) : '—'}</td><td>${hayCosto && r.kg ? num(r.us / r.kg, 3) : '—'}</td>${cereales.map(c => `<td>${r.cer[c].usTp > 0 ? num(r.cer[c].usTp, 2) : '—'}</td>`).join('')}<td>${r.usTp > 0 ? num(r.usTp, 2) : '—'}</td></tr>`).join('') +
+    `</tbody><tfoot><tr><td>Período</td><td>${T.n}</td><td>${num(T.tn)}</td><td>${num(T.kg)}</td><td>${hayCosto ? num(T.costo) : '—'}</td><td>${hayCosto && T.kg ? num(T.costo / T.kg, 3) : '—'}</td>${cereales.map(c => `<td>${M[c].usTp > 0 ? num(M[c].usTp, 2) : '—'}</td>`).join('')}<td>${T.usTp > 0 ? num(T.usTp, 2) : '—'}</td></tr></tfoot>`;
 })();
 
 /* ===== gráfico: actividad (por día; con períodos largos, por semana o por mes) ===== */
